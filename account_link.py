@@ -2,6 +2,8 @@
 #‍​‌‌​​​‌‌​‌‌​​‌​‌​‌‌​‌‌​​​‌‌​​‌​‌​‌‌​‌‌‌​​‌‌​‌‌‌‌​‌‌‌​​‌​‍
 """پیدا کردن یک کاربر موجود روی پنل‌ها از روی لینک ساب یا نام کاربری (برای «افزودن حساب»)."""
 import asyncio
+import base64
+import json
 import logging
 import math
 import re
@@ -18,6 +20,7 @@ from panel_providers._http import server_value
 _log = logging.getLogger("account_link")
 
 _URL_RE = re.compile(r"https?://[^\s<>\"']+", re.I)
+_CONFIG_RE = re.compile(r"(?:vless|vmess|trojan|ss|hysteria|hysteria2|hy2|tuic)://[^\s<>\"'`]+", re.I)
 _USERNAME_RE = re.compile(r"^[A-Za-z0-9_.@\-]{2,64}$")
 _UA = {"User-Agent": "v2rayNG/1.8.29"}
 _SERVER_TIMEOUT = 25
@@ -41,8 +44,11 @@ def register_fail(user_id: int) -> None:
 
 
 def parse_input(text: str):
-    """(kind, value): kind برابر 'link' یا 'username' یا None."""
+    """(kind, value): kind برابر link/config/username یا None."""
     text = (text or "").strip()
+    config = _CONFIG_RE.search(text)
+    if config:
+        return "config", config.group(0).rstrip(").,;،")
     match = _URL_RE.search(text)
     if match:
         return "link", match.group(0).rstrip(").,;،")
@@ -56,6 +62,45 @@ def _host(url: str) -> str:
         return (urllib.parse.urlparse(url).hostname or "").lower()
     except ValueError:
         return ""
+
+
+def _config_identity(uri: str):
+    """میزبان و راز احراز هویت یک لینک تکی را استخراج می‌کند."""
+    try:
+        scheme = uri.split(":", 1)[0].lower()
+        parsed = urllib.parse.urlsplit(uri)
+        if scheme == "vmess":
+            raw = uri.split("://", 1)[1].split("#", 1)[0]
+            raw += "=" * (-len(raw) % 4)
+            payload = json.loads(base64.urlsafe_b64decode(raw.encode()).decode())
+            return str(payload.get("add") or "").lower(), str(payload.get("id") or ""), "uuid"
+        if scheme == "tuic":
+            userinfo = urllib.parse.unquote(parsed.netloc.rsplit("@", 1)[0])
+            uuid, _, password = userinfo.partition(":")
+            return (parsed.hostname or "").lower(), uuid or password, "uuid" if uuid else "password"
+        auth = urllib.parse.unquote(parsed.netloc.rsplit("@", 1)[0])
+        if scheme == "ss":
+            if ":" in auth:
+                auth = auth.split(":", 1)[1]
+            else:
+                try:
+                    auth = base64.urlsafe_b64decode(auth + "=" * (-len(auth) % 4)).decode().split(":", 1)[1]
+                except Exception:
+                    return "", "", ""
+        kind = "uuid" if scheme == "vless" else "password"
+        return (parsed.hostname or "").lower(), auth, kind
+    except Exception:
+        return "", "", ""
+
+
+def _contains_credential(value, secret: str) -> bool:
+    if isinstance(value, dict):
+        return any(_contains_credential(v, secret) for v in value.values())
+    if isinstance(value, (list, tuple)):
+        return any(_contains_credential(v, secret) for v in value)
+    if isinstance(value, str):
+        return value == secret or value.lower() == secret.lower()
+    return False
 
 
 def _path_parts(link: str) -> list:
@@ -111,7 +156,7 @@ async def _username_from_link(server, link: str):
     return None
 
 
-async def _build_candidate(server, username: str) -> dict:
+async def _build_candidate(server, username: str, include_raw: bool = False) -> dict:
     provider = get_provider(server)
     result = await provider.get_user(username)
     usage = await provider.get_user_usage(username)
@@ -126,7 +171,7 @@ async def _build_candidate(server, username: str) -> dict:
     now = time.time()
     volume_gb = max(1, round(limit / (1024 ** 3))) if limit else 0
     duration_days = max(1, math.ceil((expires - now) / 86400)) if expires else 0
-    return {
+    candidate = {
         "server_id": server["id"],
         "server_name": server["name"],
         "username": result.username or username,
@@ -139,13 +184,57 @@ async def _build_candidate(server, username: str) -> dict:
         "status": usage.get("status") or "",
         "sub_url": sub_url,
     }
+    if include_raw:
+        candidate["panel_raw"] = result.raw
+    return candidate
 
 
 async def _lookup_on_server(server, kind: str, value: str):
+    if kind == "config":
+        username = await _username_from_config(server, value)
+        if not username:
+            return None
+        candidate = await _build_candidate(server, username, include_raw=True)
+        # A username in the config remark is not proof by itself. Confirm that
+        # the panel account actually contains the credential from the URI.
+        host, secret, _ = _config_identity(value)
+        if not secret or not _contains_credential(candidate.get("panel_raw"), secret):
+            return None
+        candidate.pop("panel_raw", None)
+        return candidate
     username = value if kind == "username" else await _username_from_link(server, value)
     if not username:
         return None
     return await _build_candidate(server, username)
+
+
+async def _username_from_config(server, uri: str):
+    host, secret, secret_kind = _config_identity(uri)
+    if not host or not secret:
+        return None
+    provider = get_provider(server)
+    # Native lookups scan client records using the credential, so a custom
+    # remark on the link is not required.
+    finder = getattr(provider, "find_username_by_config_secret", None)
+    if finder:
+        try:
+            found = await finder(secret, secret_kind)
+            if found:
+                return found
+        except Exception:
+            pass
+    if secret_kind == "uuid" and hasattr(provider, "find_username_by_uuid"):
+        try:
+            found = await provider.find_username_by_uuid(secret)
+            if found:
+                return found
+        except Exception:
+            pass
+    # Some panel exports use the account name as the URI fragment. Treat it
+    # only as a lookup hint; _lookup_on_server verifies the secret via API.
+    fragment = urllib.parse.unquote(urllib.parse.urlsplit(uri).fragment or "")
+    fragment = fragment.split(" ", 1)[0].strip()
+    return fragment if _USERNAME_RE.fullmatch(fragment) else None
 
 
 async def _safe_lookup(server, kind: str, value: str):
@@ -161,12 +250,12 @@ async def _safe_lookup(server, kind: str, value: str):
 async def resolve_account(db, user_id: int, kind: str, value: str) -> dict:
     """{'candidates': [...], 'already_yours': bool, 'taken': bool, 'unreachable': bool}"""
     servers = await asyncio.to_thread(db.get_panel_servers, True)
-    if kind == "link":
+    if kind in ("link", "config"):
         servers = _servers_for_link(servers, value)
     outcomes = await asyncio.gather(*[_safe_lookup(s, kind, value) for s in servers])
     out = {"candidates": [], "already_yours": False, "taken": False, "unreachable": False}
     failures = 0
-    link_host = _host(value) if kind == "link" else ""
+    link_host = (_host(value) if kind == "link" else _config_identity(value)[0]) if kind in ("link", "config") else ""
     # یک اشتراک/نام کاربری ممکن است روی چند پنل (از جمله پنل نمایندگی که الان
     # زیر همین بات است) وجود داشته باشد. وضعیت همه‌ی نسخه‌ها را جداگانه می‌سنجیم،
     # سپس به ازای هر نام کاربری فقط یک کاندید نشان می‌دهیم.
@@ -191,8 +280,8 @@ async def resolve_account(db, user_id: int, kind: str, value: str) -> dict:
         owned_by_other = [(c, ex) for c, _, ex in copies if ex]
         if owned_by_other:
             cand, ex = owned_by_other[0]
-            if ex["source"] == "reseller" and kind == "link":
-                # کانفیگی که نماینده برای مشتری ساخته؛ با لینک ساب (اثبات مالکیت) به حساب
+            if ex["source"] == "reseller" and kind in ("link", "config"):
+                # کانفیگی که نماینده برای مشتری ساخته؛ با لینک ساب یا لینک کانفیگ (اثبات مالکیت) به حساب
                 # مشتری منتقل می‌شود. با نام کاربری تنها انتقال نمی‌شود.
                 out["candidates"].append(dict(cand, claim_id=int(ex["id"]), claim_from=int(ex["user_id"])))
             else:

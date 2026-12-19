@@ -98,6 +98,19 @@ class AlirezaProvider(BasePanelProvider):
                         return client["email"]
         return None
 
+    async def find_username_by_config_secret(self, secret: str, secret_kind: str = "uuid"):
+        """پیداکردن email کلاینت از روی UUID/رمز موجود در لینک کانفیگ تکی."""
+        async with await self._authed_session() as session:
+            for inbound in await self._inbounds(session):
+                settings = load_json(inbound.get("settings"), {})
+                if not isinstance(settings, dict):
+                    continue
+                for client in (settings.get("clients") or []):
+                    keys = ("id", "uuid") if secret_kind == "uuid" else ("password",)
+                    if client.get("email") and any(str(client.get(k) or "").lower() == str(secret).lower() for k in keys):
+                        return client["email"]
+        return None
+
     @staticmethod
     def _payload(inbound_id, client: dict) -> dict:
         return {"id": int(inbound_id), "settings": json.dumps({"clients": [client], **_SETTINGS_TAIL})}

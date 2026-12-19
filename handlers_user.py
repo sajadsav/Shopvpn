@@ -4694,8 +4694,8 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
             tr("➕ افزودن حساب") + "\n\n"
             + tr("اگر قبل از استفاده از این بات روی پنل کانفیگ داشتید، می‌توانید آن را به حساب خود اضافه کنید.") + "\n\n"
             + (
-                tr("لینک اشتراک (ساب) یا نام کاربری کانفیگ را ارسال کنید.")
-                if by_username else tr("لینک اشتراک (ساب) کانفیگ را ارسال کنید.")
+                tr("لینک اشتراک (ساب)، خود لینک کانفیگ یا نام کاربری کانفیگ را ارسال کنید.")
+                if by_username else tr("لینک اشتراک (ساب) یا خود لینک کانفیگ را ارسال کنید.")
             )
         )
         await _safe_edit(call.message, prompt, reply_markup=kb.add_service_cancel_kb())
@@ -4723,8 +4723,8 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
         if kind is None or (kind == "username" and not by_username):
             account_link.register_fail(user_id)
             await message.answer(
-                tr("❌ ورودی نامعتبر است. لینک اشتراک (ساب) را کامل ارسال کنید.")
-                if not by_username else tr("❌ ورودی نامعتبر است. لینک اشتراک (ساب) یا نام کاربری کانفیگ را ارسال کنید."),
+                tr("❌ ورودی نامعتبر است. لینک اشتراک (ساب) یا لینک کامل کانفیگ را ارسال کنید.")
+                if not by_username else tr("❌ ورودی نامعتبر است. لینک اشتراک (ساب)، لینک کامل کانفیگ یا نام کاربری کانفیگ را ارسال کنید."),
                 reply_markup=kb.add_service_cancel_kb(),
             )
             return

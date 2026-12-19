@@ -364,6 +364,27 @@ class ThreeXUIProvider(BasePanelProvider):
                     return client["email"]
         return None
 
+    async def find_username_by_config_secret(self, secret: str, secret_kind: str = "uuid"):
+        """پیداکردن email کلاینت از روی UUID/رمز موجود در لینک کانفیگ تکی."""
+        async with self._session() as session:
+            try:
+                async with session.get(f"{self._base_url()}/panel/api/inbounds/list") as resp:
+                    if resp.status >= 400:
+                        raise PanelError(f"خطا در دریافت لیست inbound (کد {resp.status}).")
+                    data = await resp.json()
+            except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
+                raise PanelError(f"خطا در اتصال به پنل: {exc or 'timeout'}") from exc
+        for inbound in (data.get("obj") or []):
+            try:
+                settings = json.loads(inbound.get("settings")) if isinstance(inbound.get("settings"), str) else (inbound.get("settings") or {})
+            except (ValueError, TypeError):
+                continue
+            for client in (settings.get("clients") or []):
+                keys = ("id", "uuid") if secret_kind == "uuid" else ("password",)
+                if client.get("email") and any(str(client.get(k) or "").lower() == str(secret).lower() for k in keys):
+                    return client["email"]
+        return None
+
     async def _find_client_all_inbounds(self, session: aiohttp.ClientSession, username: str) -> list:
         """همه‌ی نسخه‌های کلاینت با email==username را در تمام inbound هایی
         که کلاینت در آن‌ها ثبت شده برمی‌گرداند: [(client_dict, inbound_id), ...].
