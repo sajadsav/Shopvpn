@@ -148,6 +148,10 @@ class AdminAddCategory(StatesGroup):
     waiting_name = State()
 
 
+class AdminCategoryRename(StatesGroup):
+    waiting_name = State()
+
+
 class AdminCategoryDescription(StatesGroup):
     waiting_description = State()
 

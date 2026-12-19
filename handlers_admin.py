@@ -109,6 +109,7 @@ from states import (
     AdminCreateWalletGift,
     AdminResbotWebCreds,
     AdminAddCategory,
+    AdminCategoryRename,
     AdminCategoryDescription,
     AdminEmojiEdit,
     AdminPremiumEmoji,
@@ -840,6 +841,55 @@ def create_admin_router(db, is_main_bot: bool = True, bot_manager=None) -> Route
                 await message.answer(db.get_text('handlers_admin.auto_83f1db24', '✅ دسته\u200cبندی اضافه شد.'), reply_markup=kb.admin_category_kb(db, is_main_bot, "products"))
         except Exception:
             await message.answer(db.get_text('handlers_admin.auto_0b5d6142', '⚠️ افزودن دسته\u200cبندی ناموفق بود. دوباره تلاش کنید.'))
+
+    @router.callback_query(F.data.startswith("adm_cat_rename:"))
+    async def cb_admin_cat_rename(call: CallbackQuery, state: FSMContext):
+        if not senior_admin_only(call.from_user.id):
+            return await deny_mid(call)
+        cat_id = callback_id(call.data, "adm_cat_rename")
+        cat = await asyncio.to_thread(db.get_category, cat_id) if cat_id else None
+        if not cat:
+            return await call.answer(tr("دسته‌بندی پیدا نشد."), show_alert=True)
+        await state.clear()
+        await state.update_data(rename_category_id=cat_id)
+        await state.set_state(AdminCategoryRename.waiting_name)
+        await safe_edit(
+            call, tr(f"نام جدید دسته‌بندی «{cat['name']}» را ارسال کن:"),
+            reply_markup=kb.admin_back_kb(f"adm_cat_open:{cat_id}"),
+        )
+        await call.answer()
+
+    @router.message(AdminCategoryRename.waiting_name)
+    async def process_rename_category(message: Message, state: FSMContext):
+        if not admin_only(message.from_user.id):
+            return
+        name = (message.text or "").strip()
+        if not name:
+            await message.answer(tr("لطفاً نام دسته‌بندی را به‌صورت متن ارسال کن."))
+            return
+        if len(name) > 100:
+            await message.answer(tr("نام دسته‌بندی نباید بیشتر از ۱۰۰ کاراکتر باشد."))
+            return
+        data = await state.get_data()
+        cat_id = int(data.get("rename_category_id") or 0)
+        cat = await asyncio.to_thread(db.get_category, cat_id)
+        if not cat:
+            await state.clear()
+            await message.answer(tr("دسته‌بندی پیدا نشد؛ دوباره از تنظیمات دسته‌بندی اقدام کن."))
+            return
+        old_name = cat["name"]
+        try:
+            await asyncio.to_thread(db.edit_category, cat_id, name)
+            await asyncio.to_thread(
+                db.log_admin_action, message.from_user.id, "category_rename",
+                f"دسته‌بندی #{cat_id}: «{old_name}» ← «{name}»",
+            )
+        except Exception:
+            await message.answer(tr("تغییر نام دسته‌بندی ناموفق بود؛ دوباره تلاش کن."))
+            return
+        await state.clear()
+        text, markup = await _category_view(cat_id)
+        await message.answer(tr("✅ نام دسته‌بندی تغییر کرد.") + "\n" + text, reply_markup=markup)
 
     # -------------------------------------------------------------------
     # درگاه‌های پرداخت سفارشی — فقط فعال/غیرفعال کردن (ساخت/ویرایش فقط از مینی‌اپ)
