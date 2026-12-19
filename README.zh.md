@@ -547,7 +547,7 @@ uvicorn admin_panel.server:app --host 127.0.0.1 --port 8002
 **推荐做法：** 在全新的 Ubuntu/Debian 服务器上执行：
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/mehdirafatpanah/Shopvpn/main/manage.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/sajadsav/Shopvpn/main/manage.sh)
 ```
 
 <details>
@@ -586,7 +586,7 @@ sudo systemctl stop v2raybot
 ### 1. 克隆项目
 
 ```bash
-git clone https://github.com/mehdirafatpanah/Shopvpn.git
+git clone https://github.com/sajadsav/Shopvpn.git
 cd Shopvpn
 ```
 

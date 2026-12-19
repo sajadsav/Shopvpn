@@ -28,7 +28,7 @@ from config import BASE_DIR
 
 logger = logging.getLogger(__name__)
 
-REPO_OWNER = os.getenv("SHOPVPN_UPDATE_OWNER", "mehdirafatpanah")
+REPO_OWNER = os.getenv("SHOPVPN_UPDATE_OWNER", "sajadsav")
 REPO_NAME = os.getenv("SHOPVPN_UPDATE_REPO", "Shopvpn")
 REPO_BRANCH = os.getenv("SHOPVPN_UPDATE_BRANCH", "main")
 

@@ -529,7 +529,7 @@ python -m admin_panel.generate_vapid_keys
 برای نصب کامل بات روی یک سرور تازه (Ubuntu/Debian)، فقط این دستور را در ترمینال سرور اجرا کن:
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/mehdirafatpanah/Shopvpn/main/manage.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/sajadsav/Shopvpn/main/manage.sh)
 ```
 
 <details>
@@ -565,7 +565,7 @@ sudo systemctl stop v2raybot       # توقف
 
 **۱. کلون کردن پروژه**
 ```bash
-git clone https://github.com/mehdirafatpanah/Shopvpn.git
+git clone https://github.com/sajadsav/Shopvpn.git
 cd Shopvpn
 ```
 
@@ -657,7 +657,7 @@ nohup python main.py > bot.log 2>&1 &
 یک پنل متنی رنگی و تعاملی برای مدیریت کامل بات بدون نیاز به یادآوری دستورات:
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/mehdirafatpanah/Shopvpn/main/manage.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/sajadsav/Shopvpn/main/manage.sh)
 ```
 
 <details>

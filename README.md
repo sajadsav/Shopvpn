@@ -582,7 +582,7 @@ The backend provides infrastructure for a native Android management application.
 **Recommended:** on a fresh Ubuntu/Debian server, run:
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/mehdirafatpanah/Shopvpn/main/manage.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/sajadsav/Shopvpn/main/manage.sh)
 ```
 
 <details>
@@ -622,7 +622,7 @@ The same one-line installer can be run again for future updates. Translation run
 ### 1. Clone
 
 ```bash
-git clone https://github.com/mehdirafatpanah/Shopvpn.git
+git clone https://github.com/sajadsav/Shopvpn.git
 cd Shopvpn
 ```
 

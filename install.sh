@@ -5,7 +5,7 @@
 # استفاده (بعد از اینکه این فایل را در مخزن گیت‌هاب خودت گذاشتی و REPO_URL را
 # با آدرس ریپازیتوری خودت جایگزین کردی):
 #
-#   bash <(curl -fsSL https://raw.githubusercontent.com/USERNAME/v2ray-bot/main/install.sh)
+#   bash <(curl -fsSL https://raw.githubusercontent.com/sajadsav/Shopvpn/main/install.sh)
 #
 # این اسکریپت هم برای نصب اولیه کار می‌کند و هم برای آپدیت‌های بعدی (idempotent است).
 
@@ -105,7 +105,7 @@ run_stage() {
 # ============================================================================
 # تنظیمات - این خط را با آدرس مخزن گیت‌هاب خودت جایگزین کن
 # ============================================================================
-REPO_URL="https://github.com/mehdirafatpanah/Shopvpn.git"
+REPO_URL="https://github.com/sajadsav/Shopvpn.git"
 INSTALL_DIR="$HOME/v2ray_bot"
 SERVICE_NAME="v2raybot"
 
@@ -127,7 +127,7 @@ run_stage 1 "$TOTAL_STEPS" "$(L "📦 نصب پیش‌نیازهای سیستم"
 #    اول با گیت (بدون امکان پرامپت تعاملی) تلاش می‌کنیم و در صورت شکست،
 #    به دانلود مستقیم آرشیو (tar.gz) که این محدودیت را ندارد سوییچ می‌کنیم.
 # ----------------------------------------------------------------------------
-GITHUB_OWNER="mehdirafatpanah"
+GITHUB_OWNER="sajadsav"
 GITHUB_REPO="Shopvpn"
 GITHUB_BRANCH="main"
 export GIT_TERMINAL_PROMPT=0
@@ -136,6 +136,8 @@ export GIT_TERMINAL_PROMPT=0
 fetch_project_code() {
     local ok=0
     if [ -d "$INSTALL_DIR/.git" ]; then
+        git -C "$INSTALL_DIR" remote set-url origin "$REPO_URL" 2>/dev/null || \
+            git -C "$INSTALL_DIR" remote add origin "$REPO_URL" 2>/dev/null || true
         echo "$(L "🔄 مخزن از قبل موجود است، در حال دریافت آخرین تغییرات..." "🔄 Repository already exists, fetching the latest changes...")"
         if git -C "$INSTALL_DIR" pull --quiet; then ok=1; fi
     else

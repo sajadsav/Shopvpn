@@ -5,7 +5,7 @@
 # پنل مدیریت متنی بات فروش کانفیگ V2Ray
 #
 # Run directly (no prior install):
-#   bash <(curl -fsSL https://raw.githubusercontent.com/USERNAME/v2ray-bot/main/manage.sh)
+#   bash <(curl -fsSL https://raw.githubusercontent.com/sajadsav/Shopvpn/main/manage.sh)
 #
 # Run after install:
 #   bash ~/v2ray_bot/manage.sh
@@ -14,10 +14,10 @@
 # ---------------------------------------------------------------------------
 # Customizable settings / تنظیمات قابل شخصی‌سازی
 # ---------------------------------------------------------------------------
-REPO_URL="https://github.com/mehdirafatpanah/Shopvpn.git"
+REPO_URL="https://github.com/sajadsav/Shopvpn.git"
 INSTALL_DIR="$HOME/v2ray_bot"
 SERVICE_NAME="v2raybot"
-GITHUB_OWNER="mehdirafatpanah"
+GITHUB_OWNER="sajadsav"
 GITHUB_REPO="Shopvpn"
 GITHUB_BRANCH="main"
 export GIT_TERMINAL_PROMPT=0
@@ -38,6 +38,8 @@ fetch_project_code() {
     local ok=0
 
     if [ -d "$target_dir/.git" ]; then
+        git -C "$target_dir" remote set-url origin "$REPO_URL" 2>/dev/null || \
+            git -C "$target_dir" remote add origin "$REPO_URL" 2>/dev/null || true
         if git -C "$target_dir" pull --quiet 2>/dev/null; then ok=1; fi
     elif [ ! -f "$target_dir/main.py" ]; then
         if git clone --quiet "$REPO_URL" "$target_dir" 2>/dev/null; then ok=1; fi
