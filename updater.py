@@ -2,11 +2,9 @@
 """آپدیت پروژه از طریق خود بات تلگرام.
 
 جریان کار:
-  ۱. توسعه‌دهنده نسخه‌ی جدید را روی GitHub می‌گذارد و فایل ``VERSION`` را بالا می‌برد
-     (اسکریپت ``release.sh`` همین کار را خودکار انجام می‌دهد؛ فایل اختیاری ``update.json``
-     هم توضیح تغییرات را همراه دارد).
-  ۲. بات هر چند ساعت (پیش‌فرض ۶) فایل ``VERSION`` مخزن را می‌خواند؛ اگر از نسخه‌ی نصب‌شده
-     جدیدتر بود، به مالک و مدیران کامل پیام می‌دهد (با دکمه‌ی «آپدیت الان»).
+  ۱. بات هر چند ساعت (پیش‌فرض ۶) آخرین commit شاخه‌ی GitHub را می‌خواند؛ اگر با commit
+     نصب‌شده فرق داشت، به مالک و مدیران کامل پیام می‌دهد (با دکمه‌ی «آپدیت الان»).
+     تغییر ``VERSION`` برای انتشار آپدیت لازم نیست.
   ۳. با تأیید مدیر، ``update_runner.sh`` جدا از پروسه‌ی بات (با systemd-run) اجرا می‌شود:
      بکاپ دیتابیس و کد ← دریافت کد جدید ← نصب پکیج‌ها ← بررسی نحو ← ری‌استارت سرویس‌ها
      ← بررسی سلامت. اگر هر مرحله خراب شود، خودکار به نسخه‌ی قبل برمی‌گردد.
@@ -31,12 +29,7 @@ logger = logging.getLogger(__name__)
 REPO_OWNER = os.getenv("SHOPVPN_UPDATE_OWNER", "sajadsav")
 REPO_NAME = os.getenv("SHOPVPN_UPDATE_REPO", "Shopvpn")
 REPO_BRANCH = os.getenv("SHOPVPN_UPDATE_BRANCH", "main")
-
-RAW_BASES = (
-    f"https://raw.githubusercontent.com/{REPO_OWNER}/{REPO_NAME}/{REPO_BRANCH}",
-    # آینه‌ی جایگزین برای سرورهایی که دسترسی‌شان به raw.githubusercontent قطع است
-    f"https://cdn.jsdelivr.net/gh/{REPO_OWNER}/{REPO_NAME}@{REPO_BRANCH}",
-)
+COMMIT_FILE = os.path.join(BASE_DIR, ".shopvpn_commit")
 
 STATE_FILE = os.path.join(BASE_DIR, "update_state.json")
 RESULT_FILE = os.path.join(BASE_DIR, "update_result.txt")
@@ -58,78 +51,63 @@ _RUN_LOCK = asyncio.Lock()
 
 
 # ---------------------------------------------------------------------------
-# نسخه
+# شناسه‌ی کد
 # ---------------------------------------------------------------------------
-def current_version() -> str:
+def current_commit() -> str:
+    """Installed source revision; archive installs use the marker written by update_runner.sh."""
     try:
-        with open(os.path.join(BASE_DIR, "VERSION"), encoding="utf-8") as fh:
-            return fh.read().strip() or "0.0.0"
+        with open(COMMIT_FILE, encoding="utf-8") as fh:
+            marker = fh.read().strip()
+        if re.fullmatch(r"[0-9a-f]{40}", marker):
+            return marker
     except OSError:
-        return "0.0.0"
-
-
-def parse_version(value: str) -> tuple:
-    nums = [int(x) for x in re.findall(r"\d+", str(value or ""))[:4]]
-    while len(nums) < 3:
-        nums.append(0)
-    return tuple(nums)
-
-
-def is_newer(remote: str, local: str) -> bool:
-    return parse_version(remote) > parse_version(local)
-
-
-# ---------------------------------------------------------------------------
-# دریافت اطلاعات نسخه‌ی جدید از GitHub
-# ---------------------------------------------------------------------------
-async def _http_get(session, url: str):
-    import aiohttp
+        pass
     try:
-        async with session.get(url, timeout=aiohttp.ClientTimeout(total=15),
-                               headers={"Cache-Control": "no-cache"}) as resp:
-            if resp.status != 200:
-                return None
-            return await resp.text()
+        result = subprocess.run(
+            ["git", "-C", BASE_DIR, "rev-parse", "HEAD"],
+            capture_output=True, text=True, timeout=5, check=False,
+        )
+        commit = (result.stdout or "").strip().lower()
+        return commit if result.returncode == 0 and re.fullmatch(r"[0-9a-f]{40}", commit) else ""
     except Exception:
-        return None
+        return ""
 
 
-def release_url(version: str) -> str:
-    return f"https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/tag/v{version}"
+# ---------------------------------------------------------------------------
+# دریافت اطلاعات آخرین commit از GitHub
+# ---------------------------------------------------------------------------
+def commit_url(commit: str) -> str:
+    return f"https://github.com/{REPO_OWNER}/{REPO_NAME}/commit/{commit}"
 
 
 async def fetch_latest():
-    """{"version", "critical", "notes"} یا None اگر هیچ منبعی در دسترس نبود."""
+    """Latest commit metadata from GitHub, or None when GitHub is unreachable."""
     import aiohttp
-    async with aiohttp.ClientSession() as session:
-        for base in RAW_BASES:
-            version_text = await _http_get(session, f"{base}/VERSION?t={int(time.time())}")
-            if not version_text:
-                continue
-            version = version_text.strip().splitlines()[0].strip() if version_text.strip() else ""
-            if not re.fullmatch(r"v?\d+(\.\d+){0,3}", version):
-                continue
-            info = {"version": version.lstrip("v"), "critical": False, "notes": [],
-                    "url": release_url(version.lstrip("v"))}
-            meta_text = await _http_get(session, f"{base}/update.json?t={int(time.time())}")
-            if meta_text:
-                try:
-                    meta = json.loads(meta_text)
-                    if parse_version(meta.get("version", "")) == parse_version(version):
-                        info["critical"] = bool(meta.get("critical"))
-                        notes = meta.get("notes") or {}
-                        if isinstance(notes, dict):
-                            notes = notes.get("fa") or notes.get("en") or []
-                        if isinstance(notes, str):
-                            notes = [notes]
-                        info["notes"] = [str(n)[:300] for n in list(notes)[:15]]
-                        url = str(meta.get("url") or "").strip()
-                        if url.startswith("https://"):
-                            info["url"] = url
-                except (ValueError, AttributeError):
-                    pass
-            return info
-    return None
+    url = f"https://api.github.com/repos/{REPO_OWNER}/{REPO_NAME}/commits/{REPO_BRANCH}"
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "ShopVPN-Updater"}
+    try:
+        async with aiohttp.ClientSession(headers=headers) as session:
+            async with session.get(url, timeout=aiohttp.ClientTimeout(total=20)) as resp:
+                if resp.status != 200:
+                    logger.warning("GitHub commit check returned HTTP %s", resp.status)
+                    return None
+                data = await resp.json(content_type=None)
+    except Exception:
+        logger.exception("گرفتن آخرین commit از GitHub ناموفق بود.")
+        return None
+
+    commit = str(data.get("sha") or "").strip().lower()
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        return None
+    message = str((data.get("commit") or {}).get("message") or "").strip()
+    notes = [line.strip()[:300] for line in message.splitlines() if line.strip()][:5]
+    return {
+        "commit": commit,
+        "latest": commit[:12],
+        "critical": message.lower().startswith("[critical]"),
+        "notes": notes,
+        "url": commit_url(commit),
+    }
 
 
 def _load_cached(db) -> dict:
@@ -140,25 +118,26 @@ def _load_cached(db) -> dict:
 
 
 async def check(db, force: bool = False) -> dict:
-    """بررسی نسخه؛ خروجی: current, latest, available, critical, notes, checked(bool)."""
-    cur = current_version()
+    """Compare installed source commit with the latest commit on the configured GitHub branch."""
+    cur = await asyncio.to_thread(current_commit)
     cached = await asyncio.to_thread(_load_cached, db)
     checked = False
-    if force or not cached:
+    if force or not cached.get("commit"):
         fetched = await fetch_latest()
         if fetched:
             cached = fetched
             checked = True
             await asyncio.to_thread(db.set_setting, K_LATEST, json.dumps(fetched, ensure_ascii=False))
             await asyncio.to_thread(db.set_setting, K_LAST_CHECK, str(int(time.time())))
-    latest = cached.get("version", "") if cached else ""
+    latest_commit = str(cached.get("commit", "") or "") if cached else ""
     return {
-        "current": cur,
-        "latest": latest,
-        "available": bool(latest) and is_newer(latest, cur),
+        "current": cur[:12] if cur else "نامشخص",
+        "latest": latest_commit[:12],
+        "commit": latest_commit,
+        "available": bool(latest_commit) and (not cur or latest_commit != cur),
         "critical": bool(cached.get("critical")) if cached else False,
         "notes": cached.get("notes", []) if cached else [],
-        "url": (cached.get("url") or release_url(latest)) if latest else "",
+        "url": (cached.get("url") or commit_url(latest_commit)) if latest_commit else "",
         "checked": checked,
     }
 
@@ -183,8 +162,8 @@ def format_notes(notes: list) -> str:
 
 
 def build_notice(info: dict) -> str:
-    head = "🚨 آپدیت مهم" if info["critical"] else "🆕 نسخه‌ی جدید ربات منتشر شد"
-    lines = [head, "", f"نسخه‌ی نصب‌شده: {info['current']}", f"نسخه‌ی جدید: {info['latest']}"]
+    head = "🚨 آپدیت مهم" if info["critical"] else "🆕 کد جدیدی در GitHub موجود است"
+    lines = [head, "", f"commit نصب‌شده: {info['current']}", f"آخرین commit: {info['latest']}"]
     notes = format_notes(info["notes"])
     if notes:
         lines += ["", "تغییرات:", notes]
@@ -197,7 +176,7 @@ def build_notice(info: dict) -> str:
 
 async def notify_admins(bot, db, info: dict) -> int:
     from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
-    link_row = [[InlineKeyboardButton(text="📄 تغییرات نسخه", url=info["url"])]] if info.get("url") else []
+    link_row = [[InlineKeyboardButton(text="📄 مشاهده‌ی commit", url=info["url"])]] if info.get("url") else []
     markup = InlineKeyboardMarkup(inline_keyboard=[
         *link_row,
         [InlineKeyboardButton(text="🔄 آپدیت الان", callback_data="adm_update_ask")],
@@ -225,16 +204,16 @@ async def check_loop(bot, db):
                 if info["available"]:
                     notified = await asyncio.to_thread(db.get_setting, K_NOTIFIED, "")
                     last_at = float(await asyncio.to_thread(db.get_setting, K_NOTIFIED_AT, "0") or 0)
-                    first_time = parse_version(notified) != parse_version(info["latest"])
+                    first_time = notified != info["commit"]
                     remind = info["critical"] and time.time() - last_at >= CRITICAL_REMIND_HOURS * 3600
                     if first_time or remind:
                         if await notify_admins(bot, db, info):
-                            await asyncio.to_thread(db.set_setting, K_NOTIFIED, info["latest"])
+                            await asyncio.to_thread(db.set_setting, K_NOTIFIED, info["commit"])
                             await asyncio.to_thread(db.set_setting, K_NOTIFIED_AT, str(int(time.time())))
         except asyncio.CancelledError:
             raise
         except Exception:
-            logger.exception("بررسی خودکار نسخه‌ی جدید ناموفق بود.")
+            logger.exception("بررسی خودکار commit جدید ناموفق بود.")
         try:
             hours = max(1, min(168, int(await asyncio.to_thread(db.get_setting, K_INTERVAL, str(DEFAULT_INTERVAL_HOURS)) or DEFAULT_INTERVAL_HOURS)))
         except (TypeError, ValueError):
@@ -289,12 +268,13 @@ def _can_run() -> str:
     return ""
 
 
-def _spawn_runner(mode: str) -> str:
+def _spawn_runner(mode: str, target_commit: str = "") -> str:
     """runner را جدا از cgroup بات اجرا می‌کند؛ رشته‌ی خالی = موفق، وگرنه متن خطا."""
     service = detect_service_name()
     env = {
         "INSTALL_DIR": BASE_DIR, "SERVICE_NAME": service,
         "REPO_OWNER": REPO_OWNER, "REPO_NAME": REPO_NAME, "REPO_BRANCH": REPO_BRANCH,
+        "REPO_COMMIT": target_commit,
     }
     import pwd
     me = pwd.getpwuid(os.getuid())
@@ -326,7 +306,7 @@ def _spawn_runner(mode: str) -> str:
         return f"اجرای آپدیت شروع نشد: {exc}"
 
 
-async def start(mode: str, initiator_id: int, chat_id: int, message_id: int, target_version: str = "") -> str:
+async def start(mode: str, initiator_id: int, chat_id: int, message_id: int, target_commit: str = "") -> str:
     """mode: update | rollback. رشته‌ی خالی = شروع شد؛ وگرنه دلیل خطا."""
     if _RUN_LOCK.locked():
         return "یک آپدیت هم‌اکنون در حال اجراست."
@@ -341,10 +321,11 @@ async def start(mode: str, initiator_id: int, chat_id: int, message_id: int, tar
         except OSError:
             pass
         state = {"mode": mode, "initiator": initiator_id, "chat_id": chat_id, "message_id": message_id,
-                 "from": current_version(), "to": target_version, "started": int(time.time())}
+                 "from": (await asyncio.to_thread(current_commit))[:12], "to": target_commit[:12],
+                 "started": int(time.time())}
         with open(STATE_FILE, "w", encoding="utf-8") as fh:
             json.dump(state, fh)
-        err = await asyncio.to_thread(_spawn_runner, mode)
+        err = await asyncio.to_thread(_spawn_runner, mode, target_commit)
         if err:
             try:
                 os.remove(STATE_FILE)
@@ -386,13 +367,13 @@ async def announce_result(bot, db):
         await asyncio.sleep(5)
         result = _read_result()
     status = result.get("status", "")
-    now = current_version()
+    now = (await asyncio.to_thread(current_commit))[:12] or "نامشخص"
     if status == "ok":
-        text = f"✅ آپدیت با موفقیت انجام شد.\nنسخه‌ی {state.get('from', '?')} ← {now}"
+        text = f"✅ آخرین کد با موفقیت دریافت شد.\ncommit: {state.get('from', '?')} ← {now}"
     elif status == "rollback_ok":
-        text = f"↩️ برگشت به نسخه‌ی قبل انجام شد.\nنسخه‌ی فعلی: {now}"
+        text = f"↩️ برگشت کد به بکاپ قبلی انجام شد.\ncommit فعلی: {now}"
     elif status == "rolled_back":
-        text = ("⚠️ آپدیت ناموفق بود و خودکار به نسخه‌ی قبل برگشتیم؛ ربات روی نسخه‌ی "
+        text = ("⚠️ دریافت کد ناموفق بود و خودکار به بکاپ قبلی برگشتیم؛ ربات روی commit "
                 f"{now} سالم کار می‌کند.\nدلیل: {result.get('reason', 'نامشخص')}\n"
                 "جزئیات: logs/update.log روی سرور.")
     elif status == "failed":

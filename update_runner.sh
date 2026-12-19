@@ -6,9 +6,10 @@ set -u
 MODE="${1:-update}"
 INSTALL_DIR="${INSTALL_DIR:-$(cd "$(dirname "$0")" && pwd)}"
 SERVICE_NAME="${SERVICE_NAME:-v2raybot}"
-REPO_OWNER="${REPO_OWNER:-mehdirafatpanah}"
+REPO_OWNER="${REPO_OWNER:-sajadsav}"
 REPO_NAME="${REPO_NAME:-Shopvpn}"
 REPO_BRANCH="${REPO_BRANCH:-main}"
+REPO_COMMIT="${REPO_COMMIT:-}"
 export GIT_TERMINAL_PROMPT=0
 
 cd "$INSTALL_DIR" || exit 1
@@ -21,15 +22,22 @@ PY="$INSTALL_DIR/venv/bin/python3"
 [ -x "$PY" ] || PY="$(command -v python3)"
 SUDO=""; [ "$(id -u)" != "0" ] && SUDO="sudo -n"
 TS="$(date +%Y%m%d_%H%M%S)"
-FROM_VERSION="$(tr -d '[:space:]' < VERSION 2>/dev/null || echo '?')"
+installed_commit() {
+    if [ -s .shopvpn_commit ]; then
+        tr -d '[:space:]' < .shopvpn_commit
+    elif [ -d .git ]; then
+        git rev-parse HEAD 2>/dev/null || true
+    fi
+}
+FROM_COMMIT="$(installed_commit)"
 SNAP="$INSTALL_DIR/backups/code_before_update_${TS}.tar.gz"
 OLD_HEAD=""
 [ -d .git ] && OLD_HEAD="$(git rev-parse HEAD 2>/dev/null || true)"
 
 log() { echo "[$(date '+%T')] $*"; }
 write_result() { # status reason
-    printf 'status=%s\nreason=%s\nfrom=%s\nto=%s\n' "$1" "${2:-}" "$FROM_VERSION" \
-        "$(tr -d '[:space:]' < VERSION 2>/dev/null || echo '?')" > "$RESULT"
+    printf 'status=%s\nreason=%s\nfrom=%s\nto=%s\n' "$1" "${2:-}" "$FROM_COMMIT" \
+        "$(installed_commit)" > "$RESULT"
 }
 
 extra_services() {
@@ -101,7 +109,7 @@ if [ "$MODE" = "rollback" ]; then
 fi
 
 # ---------------------------- update ----------------------------------------
-log "from version $FROM_VERSION"
+log "from commit ${FROM_COMMIT:-unknown}"
 
 log "backup: code snapshot"
 tar -czf "$SNAP" --exclude=./venv --exclude=./.git --exclude=./backups --exclude=./logs \
@@ -124,34 +132,47 @@ PYEOF
 log "fetch code"
 fetched=0
 if [ -d .git ]; then
+    REPO_URL="https://github.com/${REPO_OWNER}/${REPO_NAME}.git"
+    git remote set-url origin "$REPO_URL" 2>/dev/null || \
+        git remote add origin "$REPO_URL" 2>/dev/null || true
     if git pull --ff-only --quiet origin "$REPO_BRANCH"; then fetched=1; else log "git pull failed -> archive fallback"; fi
 fi
 if [ "$fetched" = "0" ]; then
     tmp_tar="$(mktemp)"
     if ! curl -fsSL --max-time 180 \
         "https://codeload.github.com/${REPO_OWNER}/${REPO_NAME}/tar.gz/refs/heads/${REPO_BRANCH}" -o "$tmp_tar"; then
-        rm -f "$tmp_tar"; write_result failed "دانلود نسخه‌ی جدید از GitHub ناموفق بود"; exit 1
+        rm -f "$tmp_tar"; write_result failed "دریافت آخرین کد از GitHub ناموفق بود"; exit 1
     fi
     if ! tar -xzf "$tmp_tar" -C "$INSTALL_DIR" --strip-components=1 \
         --exclude='.env' --exclude='*.db' --exclude='*.db-*' --exclude='venv' --exclude='.git' --exclude='backups'; then
-        rm -f "$tmp_tar"; do_rollback_after_failure "بازکردن آرشیو نسخه‌ی جدید ناموفق بود"
+        rm -f "$tmp_tar"; do_rollback_after_failure "بازکردن آرشیو کد جدید ناموفق بود"
     fi
     rm -f "$tmp_tar"
 fi
-NEW_VERSION="$(tr -d '[:space:]' < VERSION 2>/dev/null || echo '?')"
-log "new version $NEW_VERSION"
+if [ "$fetched" = "1" ]; then
+    NEW_COMMIT="$(git rev-parse HEAD 2>/dev/null || true)"
+else
+    NEW_COMMIT="$(curl -fsSL --max-time 20 \
+        "https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/commits/${REPO_BRANCH}" 2>/dev/null \
+        | "$PY" -c 'import json,sys; print((json.load(sys.stdin).get("sha") or "").lower())' 2>/dev/null || true)"
+    [ -n "$NEW_COMMIT" ] || NEW_COMMIT="$REPO_COMMIT"
+fi
+if [[ "$NEW_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+    printf '%s\n' "$NEW_COMMIT" > .shopvpn_commit
+fi
+log "new commit ${NEW_COMMIT:-unknown}"
 
 log "pip install"
 "$PY" -m pip install -r requirements.txt --quiet || do_rollback_after_failure "نصب پکیج‌های جدید ناموفق بود"
 
 log "syntax check"
 "$PY" -m compileall -q -f -x '(venv|backups|logs|reseller_dbs)' . >/dev/null \
-    || do_rollback_after_failure "کد نسخه‌ی جدید خطای نحوی داشت"
+    || do_rollback_after_failure "کد دریافت‌شده خطای نحوی داشت"
 
 prune_backups
 restart_all
 if healthy; then
-    log "OK: $FROM_VERSION -> $NEW_VERSION"
+    log "OK: ${FROM_COMMIT:-unknown} -> ${NEW_COMMIT:-unknown}"
     write_result ok ""
 else
     do_rollback_after_failure "سرویس بعد از آپدیت پایدار بالا نیامد"

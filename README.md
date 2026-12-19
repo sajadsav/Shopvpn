@@ -936,9 +936,9 @@ Beyond answering questions, the assistant can prepare account actions that the b
 
 ### 🔄 Update from Inside the Bot
 
-- 🔔 The bot reads the repository's `VERSION` file every few hours (default 6) and tells the owner and full admins when a newer version exists, with an "Update now" button
+- 🔔 The bot checks the latest commit on the configured GitHub branch every few hours (default 6) and tells the owner and full admins when new code exists; changing `VERSION` is not required
 - 🛡️ After confirmation, `update_runner.sh` runs detached from the bot process (`systemd-run`): database and code backup → fetch the new code → install packages → syntax check → restart services → health check. If any step fails it rolls back to the previous version automatically, and the result is reported back to the admin
-- 🧰 The update menu (owner and full admins, main bot only) shows the installed and latest versions, runs a manual check, shows release notes (`update.json`), updates with one button, rolls back to a previous snapshot and switches the automatic notice on or off
+- 🧰 The update menu (owner and full admins, main bot only) shows the installed and latest commits, runs a manual check, displays the latest commit message, updates with one button, rolls back to a previous snapshot and switches the automatic notice on or off
 - 📦 For maintainers, `release.sh <version> "note" ...` bumps `VERSION`, writes `update.json`, commits and pushes. Nothing is sent to the developer: only a few text files are read from GitHub (with a jsDelivr mirror as fallback)
 
 ### 📞 Support Contact Methods

@@ -1293,7 +1293,7 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
                 await notify_admins(bot, db, message.from_user.id)
             if registration_status != "approved":
                 from registration_approval import user_status_text
-                await message.answer(tr(user_status_text(registration_status)))
+                await message.answer(user_status_text(registration_status))
                 return
 
         # طبق تصمیم صریح: ورود با هر دیپ‌لینکی (نه فقط nofj) یعنی معافیت دائمی

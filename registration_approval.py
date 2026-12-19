@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Optional admin approval gate for new bot users."""
+"""دروازه‌ی اختیاری تأیید ثبت‌نام کاربران جدید توسط ادمین."""
 
 import asyncio
 import html
@@ -9,8 +9,6 @@ from aiogram import BaseMiddleware, F, Router
 from aiogram.types import (
     CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message, TelegramObject,
 )
-
-from i18n import tr
 
 logger = logging.getLogger(__name__)
 SETTING = "registration_approval_enabled"
@@ -69,9 +67,9 @@ class RegistrationApprovalMiddleware(BaseMiddleware):
         if created:
             await notify_admins(data.get("bot"), self.db, user.id)
         if isinstance(event, CallbackQuery):
-            await event.answer(tr(user_status_text(status)), show_alert=True)
+            await event.answer(user_status_text(status), show_alert=True)
         elif isinstance(event, Message):
-            await event.answer(tr(user_status_text(status)))
+            await event.answer(user_status_text(status))
         return
 
 
@@ -81,7 +79,7 @@ def create_router(db):
     @router.callback_query(F.data.startswith("regreq:"))
     async def decide_request(call: CallbackQuery):
         if not db.is_admin(call.from_user.id):
-            return await call.answer(tr("این عملیات فقط برای ادمین است."), show_alert=True)
+            return await call.answer("این عملیات فقط برای ادمین است.", show_alert=True)
         try:
             _, decision, raw_id = call.data.split(":", 2)
             user_id = int(raw_id)
@@ -90,7 +88,7 @@ def create_router(db):
             return await call.answer()
         changed = await asyncio.to_thread(db.decide_registration_request, user_id, status, call.from_user.id)
         if not changed:
-            return await call.answer(tr("این درخواست قبلاً بررسی شده است."), show_alert=True)
+            return await call.answer("این درخواست قبلاً بررسی شده است.", show_alert=True)
         action = "✅ درخواست ثبت‌نام تأیید شد." if status == "approved" else "❌ درخواست ثبت‌نام رد شد."
         try:
             await call.message.edit_text(call.message.text + "\n\n" + action, reply_markup=None)
@@ -100,6 +98,6 @@ def create_router(db):
             await call.bot.send_message(user_id, user_status_text(status))
         except Exception:
             pass
-        await call.answer(tr("انجام شد."))
+        await call.answer("انجام شد.")
 
     return router

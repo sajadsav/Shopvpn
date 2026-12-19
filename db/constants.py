@@ -472,6 +472,7 @@ DEFAULT_SETTINGS = {
     "menu_order": '["miniapp","btn_buy","btn_test","btn_my_orders","btn_referral","btn_wheel","btn_contact","btn_admin_panel"]',
     "miniapp_enabled": "1",
     "reseller_request_enabled": "1",
+    "reseller_menu_buttons_enabled": "1",
     # منوی یکپارچه انتخاب سطح نمایندگی برای کاربران عادی
     "reseller_tiers_menu_enabled": "1",
     # روشن/خاموش سراسری هرکدام از ۵ محور فرم درخواست نمایندگی (بند ۶ اسپک).

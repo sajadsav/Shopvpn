@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """منوی «آپدیت پروژه» داخل پنل مدیریت بات (فقط مالک و مدیر کامل، فقط بات اصلی).
 
-- نمایش نسخه‌ی نصب‌شده و آخرین نسخه‌ی GitHub، بررسی دستی، تغییرات نسخه
-- آپدیت با یک دکمه (با تأیید) و برگشت به نسخه‌ی قبل
-- روشن/خاموش کردن اعلان خودکار نسخه‌ی جدید
+- نمایش commit نصب‌شده و آخرین commit شاخه‌ی GitHub، بررسی دستی
+- دریافت آخرین commit با یک دکمه (با تأیید) و برگشت به بکاپ قبلی
+- روشن/خاموش کردن اعلان خودکار commit جدید
 
 منطق اصلی در updater.py است؛ اعلان خودکار هم از همان‌جا (check_loop) ارسال می‌شود.
 """
@@ -62,24 +62,24 @@ def register(router: Router, db, senior_admin_only, deny_mid, replace_admin_view
         lines += [
             "🔄 آپدیت پروژه",
             "",
-            f"نسخه‌ی نصب‌شده: {html.escape(info['current'])}",
-            f"آخرین نسخه‌ی منتشرشده: {html.escape(info['latest']) if info['latest'] else '—'}",
+            f"commit نصب‌شده: {html.escape(info['current'])}",
+            f"آخرین commit در GitHub: {html.escape(info['latest']) if info['latest'] else '—'}",
             f"آخرین بررسی: {_ago(last_check)}",
-            f"اعلان خودکار نسخه‌ی جدید: {_on(notify)}",
+            f"اعلان خودکار کد جدید: {_on(notify)}",
         ]
         rows = []
         if info["available"]:
-            lines += ["", f"🆕 نسخه‌ی {html.escape(info['latest'])} آماده‌ی نصب است."
+            lines += ["", f"🆕 commit {html.escape(info['latest'])} آماده‌ی دریافت است."
                       + (" (آپدیت مهم)" if info["critical"] else "")]
             if info["notes"]:
                 lines += ["", "تغییرات:", updater.format_notes(info["notes"])]
             if info.get("url"):
                 lines += ["", f"🔗 جزئیات کامل: {html.escape(info['url'])}"]
-            rows.append([_btn(f"⬇️ آپدیت به نسخه‌ی {info['latest']}", "adm_update_ask")])
+            rows.append([_btn("⬇️ دریافت آخرین کد GitHub", "adm_update_ask")])
         elif info["latest"]:
-            lines += ["", "✅ ربات روی آخرین نسخه است."]
+            lines += ["", "✅ آخرین commit شاخه‌ی GitHub نصب است."]
         rows.append([_btn("🔍 بررسی الان", "adm_update_check")])
-        rows.append([_btn(f"🔔 اعلان خودکار: {'خاموش کن' if notify else 'روشن کن'}", "adm_update_toggle")])
+        rows.append([_btn(f"🔔 اعلان کد جدید: {'خاموش کن' if notify else 'روشن کن'}", "adm_update_toggle")])
         if updater.list_snapshots():
             rows.append([_btn("↩️ برگشت به نسخه‌ی قبل از آخرین آپدیت", "adm_update_rb_ask")])
         rows.append([_btn("⬅️ بازگشت", "adm_cat:management")])
@@ -139,13 +139,13 @@ def register(router: Router, db, senior_admin_only, deny_mid, replace_admin_view
             return await deny_mid(call)
         info = await updater.check(db)
         if not info["available"]:
-            await call.answer("✅ ربات روی آخرین نسخه است.", show_alert=True)
+            await call.answer("✅ آخرین commit شاخه‌ی GitHub نصب است.", show_alert=True)
             return await _show(call)
         text = (
-            f"⚠️ آپدیت از نسخه‌ی {html.escape(info['current'])} به {html.escape(info['latest'])}\n\n"
+            f"⚠️ دریافت کد از commit {html.escape(info['current'])} به {html.escape(info['latest'])}\n\n"
             "• قبل از شروع از دیتابیس و کد بکاپ گرفته می‌شود (پوشه‌ی backups).\n"
             "• ربات و سرویس‌های جانبی (مینی‌اپ، پنل وب، ساب اختصاصی) حدود ۳۰ ثانیه ری‌استارت می‌شوند.\n"
-            "• اگر آپدیت ناموفق باشد خودکار به نسخه‌ی قبل برمی‌گردد و نتیجه همین‌جا اعلام می‌شود.\n"
+            "• اگر دریافت کد ناموفق باشد خودکار به بکاپ قبلی برمی‌گردد و نتیجه همین‌جا اعلام می‌شود.\n"
             "• فایل‌های .env و دیتابیس‌ها دست نمی‌خورند؛ ولی تغییراتی که خودت دستی در فایل‌های کد داده‌ای ممکن است بازنویسی شود."
         )
         await replace_admin_view(call, text, reply_markup=_kb([
@@ -160,10 +160,10 @@ def register(router: Router, db, senior_admin_only, deny_mid, replace_admin_view
             return await deny_mid(call)
         info = await updater.check(db)
         if not info["available"]:
-            await call.answer("✅ ربات روی آخرین نسخه است.", show_alert=True)
+            await call.answer("✅ آخرین commit شاخه‌ی GitHub نصب است.", show_alert=True)
             return await _show(call)
         err = await updater.start("update", call.from_user.id, call.message.chat.id,
-                                  call.message.message_id, info["latest"])
+                                  call.message.message_id, info["commit"])
         if err:
             await call.answer()
             return await replace_admin_view(call, f"❌ {html.escape(err)}", reply_markup=_kb([[_btn("⬅️ بازگشت", "adm_update")]]))

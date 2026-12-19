@@ -11906,6 +11906,16 @@ def create_admin_router(db, is_main_bot: bool = True, bot_manager=None) -> Route
         await safe_edit(call, db.get_text('handlers_admin.auto_1085e986', '🧩 تنظیمات منوی اصلی:'), reply_markup=kb.main_menu_settings_kb(db))
         await call.answer(db.get_text('handlers_admin.auto_236b18f2', '✅ اعمال شد.'))
 
+    @router.callback_query(F.data == "adm_mm_toggle_reseller")
+    async def cb_admin_mm_toggle_reseller(call: CallbackQuery):
+        if not full_admin_only(call.from_user.id):
+            return await deny_support(call)
+        current = (await asyncio.to_thread(db.get_setting, "reseller_menu_buttons_enabled", "1")) == "1"
+        await asyncio.to_thread(db.set_setting, "reseller_menu_buttons_enabled", "0" if current else "1")
+        await safe_edit(call, db.get_text('handlers_admin.auto_1085e986', '🧩 تنظیمات منوی اصلی:'),
+                        reply_markup=kb.main_menu_settings_kb(db))
+        await call.answer(db.get_text('handlers_admin.auto_236b18f2', '✅ اعمال شد.'))
+
     # کلیک روی دکمه‌ی «پنل مدیریت» وقتی از منوی شیشه‌ای بالا (نه منوی پایین) زده شود
     @router.callback_query(F.data == "mm:btn_admin_panel")
     async def cb_mm_admin_panel(call: CallbackQuery, state: FSMContext):

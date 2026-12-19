@@ -153,26 +153,26 @@ def _menu_items(db, is_admin: bool, is_reseller: bool, is_main_bot: bool, show_r
         return (settings.get("btn_admin_panel", "⚙️ پنل مدیریت"), settings.get("btn_admin_panel_style", ""))
 
     def item_reseller_panel():
-        if not is_reseller:
+        if settings.get("reseller_menu_buttons_enabled", "1") != "1" or not is_reseller:
             return None
         return (settings.get("btn_reseller_panel", "🧑‍💼 پنل نمایندگی"), settings.get("btn_reseller_panel_style", "primary"))
 
     tiers_menu_on = settings.get("reseller_tiers_menu_enabled", "1") == "1"
 
     def item_reseller_tiers():
-        if not tiers_menu_on or not (show_reseller_request or show_commission_reseller_request):
+        if settings.get("reseller_menu_buttons_enabled", "1") != "1" or not tiers_menu_on or not (show_reseller_request or show_commission_reseller_request):
             return None
         return (settings.get("btn_reseller_tiers", "🤝 نمایندگی"), settings.get("btn_reseller_tiers_style", "primary"))
 
     def item_reseller_request():
-        if tiers_menu_on or not show_reseller_request:
+        if settings.get("reseller_menu_buttons_enabled", "1") != "1" or tiers_menu_on or not show_reseller_request:
             return None
         if settings.get("reseller_request_enabled", "1") != "1":
             return None
         return (settings.get("btn_reseller_request", "🏪 درخواست نمایندگی سطح ۲"), settings.get("btn_reseller_request_style", "primary"))
 
     def item_commission_reseller_request():
-        if tiers_menu_on or not show_commission_reseller_request:
+        if settings.get("reseller_menu_buttons_enabled", "1") != "1" or tiers_menu_on or not show_commission_reseller_request:
             return None
         if settings.get("commission_reseller_request_enabled", "1") != "1":
             return None
@@ -4096,10 +4096,12 @@ def main_menu_settings_kb(db) -> InlineKeyboardMarkup:
     reply_on = db.get_setting("main_menu_reply_enabled", "1") == "1"
     inline_on = db.get_setting("main_menu_inline_enabled", "0") == "1"
     columns = _menu_columns(db)
+    reseller_buttons_on = db.get_setting("reseller_menu_buttons_enabled", "1") == "1"
 
     reply_toggle = "🔴 غیرفعال کردن منوی پایین" if reply_on else "🟢 فعال کردن منوی پایین"
     inline_toggle = "🔴 غیرفعال کردن منوی شیشه‌ای بالا" if inline_on else "🟢 فعال کردن منوی شیشه‌ای بالا"
     col_toggle = "↔️ چیدمان: ۲ دکمه در هر ردیف" if columns == 1 else "↕️ چیدمان: ۱ دکمه در هر ردیف"
+    reseller_toggle = "🔴 مخفی‌کردن دکمه‌های نمایندگی" if reseller_buttons_on else "🟢 نمایش دکمه‌های نمایندگی"
 
     rows = [
         [InlineKeyboardButton(text=tr(f"منوی پایین (Reply): {'🟢 فعال' if reply_on else '🔴 غیرفعال'}"), callback_data="noop")],
@@ -4108,6 +4110,8 @@ def main_menu_settings_kb(db) -> InlineKeyboardMarkup:
         [InlineKeyboardButton(text=inline_toggle, callback_data="adm_mm_toggle_inline")],
         [InlineKeyboardButton(text=tr(f"چیدمان فعلی: {columns} دکمه در هر ردیف"), callback_data="noop")],
         [InlineKeyboardButton(text=col_toggle, callback_data="adm_mm_toggle_columns")],
+        [InlineKeyboardButton(text=tr(f"دکمه‌های نمایندگی: {'🟢 نمایش' if reseller_buttons_on else '🔴 مخفی'}"), callback_data="noop")],
+        [InlineKeyboardButton(text=tr(reseller_toggle), callback_data="adm_mm_toggle_reseller")],
         [InlineKeyboardButton(text=tr("🔘 کلیدهای سفارشی منوی شیشه‌ای"), callback_data="adm_cmb")],
         [InlineKeyboardButton(text=tr("⬅️ بازگشت"), callback_data="adm_cat:appearance")],
     ]
