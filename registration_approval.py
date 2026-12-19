@@ -55,8 +55,10 @@ class RegistrationApprovalMiddleware(BaseMiddleware):
             return await handler(event, data)
         # /start owns request creation and is deliberately allowed so it can
         # show the right status. ForceJoinMiddleware runs before this gate.
-        if isinstance(event, Message) and (event.text or "").split(maxsplit=1)[0].split("@", 1)[0] == "/start":
-            return await handler(event, data)
+        if isinstance(event, Message):
+            parts = (event.text or "").split(maxsplit=1)
+            if parts and parts[0].split("@", 1)[0] == "/start":
+                return await handler(event, data)
 
         status = await asyncio.to_thread(self.db.registration_request_status, user.id)
         created = False
