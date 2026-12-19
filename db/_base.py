@@ -247,6 +247,14 @@ class DatabaseBase:
                     telegram_id INTEGER PRIMARY KEY
                 );
 
+                CREATE TABLE IF NOT EXISTS registration_requests (
+                    telegram_id INTEGER PRIMARY KEY,
+                    status TEXT NOT NULL DEFAULT 'pending',
+                    requested_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    decided_at TEXT,
+                    decided_by INTEGER
+                );
+
                 CREATE TABLE IF NOT EXISTS lottery_log (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     lottery_date TEXT NOT NULL UNIQUE,

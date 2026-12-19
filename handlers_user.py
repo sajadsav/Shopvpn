@@ -1276,6 +1276,26 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
             )
             return
 
+        # ثبت‌نام با تأیید ادمین پیش از پردازش دیپ‌لینک، رفرال یا هر اکشن
+        # دیگری انجام می‌شود. میدلور عضویت اجباری قبل از این هندلر اجرا شده؛
+        # بنابراین کاربر ابتدا باید از همان دروازه‌ی عضویت عبور کند.
+        if (await asyncio.to_thread(db.get_setting, "registration_approval_enabled", "0")) == "1" and not db.is_admin(message.from_user.id):
+            registration_status = await asyncio.to_thread(db.registration_request_status, message.from_user.id)
+            created = False
+            if registration_status is None:
+                registration_status, created = await asyncio.to_thread(
+                    db.create_registration_request, message.from_user.id
+                )
+            if created:
+                # اعلان عمومی ثبت‌نام قدیمی با کارت درخواست دکمه‌دار جایگزین می‌شود.
+                await asyncio.to_thread(db.claim_signup_report, message.from_user.id)
+                from registration_approval import notify_admins
+                await notify_admins(bot, db, message.from_user.id)
+            if registration_status != "approved":
+                from registration_approval import user_status_text
+                await message.answer(tr(user_status_text(registration_status)))
+                return
+
         # طبق تصمیم صریح: ورود با هر دیپ‌لینکی (نه فقط nofj) یعنی معافیت دائمی
         # از عضویت اجباری برای همین کاربر.
         if any(not _CHANNEL_POST_TOKEN.fullmatch(t) for t in start_param.split("-") if t):

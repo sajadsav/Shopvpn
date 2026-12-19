@@ -679,6 +679,12 @@ EXTRA_SETTINGS_GROUPS: List[Dict[str, Any]] = [
             _ta("force_join_channel", "آیدی کانال‌ها (هر کانال در یک خط، مثلاً @mychannel؛ تعداد نامحدود)", ""),
         ],
     },
+    {
+        "id": "registration_approval", "title": "📝 تأیید ثبت‌نام کاربران", "web": False, "mini": False, "bot": True,
+        "fields": [
+            _b("registration_approval_enabled", "نیاز به تأیید ادمین برای ثبت‌نام کاربران جدید", "0"),
+        ],
+    },
     # تنظیمات پرداخت کریپتو در پنل وب فرم اختصاصی دارد؛ این فیلد فقط
     # برای تکمیل فرم مینی‌اپ اضافه شده و عمداً در منوی ادمین بات نیست.
     {

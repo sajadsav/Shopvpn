@@ -48,6 +48,7 @@ from temp_messages import temp_message_cleanup_loop
 import extra_gateway_payment
 #‍​‌‌​​​‌‌​‌‌​​‌​‌​‌‌​‌‌​​​‌‌​​‌​‌​‌‌​‌‌‌​​‌‌​‌‌‌‌​‌‌‌​​‌​‍
 from force_join import ForceJoinMiddleware
+from registration_approval import RegistrationApprovalMiddleware, create_router as create_registration_approval_router
 from phone_gate import PhoneGateMiddleware
 from blocked_user import BlockedUserMiddleware
 from spam_guard import ThrottleMiddleware
@@ -546,6 +547,10 @@ class BotManager:
         dp.message.outer_middleware(force_join_mw)
         dp.callback_query.outer_middleware(force_join_mw)
 
+        registration_mw = RegistrationApprovalMiddleware(db)
+        dp.message.outer_middleware(registration_mw)
+        dp.callback_query.outer_middleware(registration_mw)
+
         phone_gate_mw = PhoneGateMiddleware(db)
         dp.callback_query.outer_middleware(phone_gate_mw)
 
@@ -565,6 +570,7 @@ class BotManager:
         dp.include_router(create_engagement_router(db, is_main_bot=full_access))
         if full_access:
             dp.include_router(create_payg_router(db, is_main_bot=True))
+        dp.include_router(create_registration_approval_router(db))
         dp.include_router(create_admin_router(db, is_main_bot=is_main_bot, bot_manager=self if is_main_bot else None))
         dp.include_router(create_user_router(db, is_main_bot=is_main_bot, bot_manager=self if is_main_bot else None))
 

@@ -110,6 +110,49 @@ class UsersMixin:
             )
             return cur.rowcount == 1
 
+    def registration_request_status(self, tg_id: int):
+        """Return pending/approved/rejected; legacy users remain approved."""
+        with self._get_conn() as conn:
+            row = conn.execute(
+                "SELECT status FROM registration_requests WHERE telegram_id=?", (tg_id,)
+            ).fetchone()
+            if row:
+                return row["status"]
+            user = conn.execute(
+                "SELECT signup_reported FROM users WHERE telegram_id=?", (tg_id,)
+            ).fetchone()
+        return "approved" if user and user["signup_reported"] else None
+
+    def create_registration_request(self, tg_id: int):
+        """Create a pending request once; return (status, created)."""
+        with self._get_conn() as conn:
+            row = conn.execute(
+                "SELECT status FROM registration_requests WHERE telegram_id=?", (tg_id,)
+            ).fetchone()
+            if row:
+                return row["status"], False
+            user = conn.execute(
+                "SELECT signup_reported FROM users WHERE telegram_id=?", (tg_id,)
+            ).fetchone()
+            if user and user["signup_reported"]:
+                return "approved", False
+            conn.execute(
+                "INSERT INTO registration_requests(telegram_id,status) VALUES(?,'pending')",
+                (tg_id,),
+            )
+            return "pending", True
+
+    def decide_registration_request(self, tg_id: int, decision: str, admin_id: int) -> bool:
+        if decision not in ("approved", "rejected"):
+            return False
+        with self._get_conn() as conn:
+            cur = conn.execute(
+                "UPDATE registration_requests SET status=?, decided_at=CURRENT_TIMESTAMP, decided_by=? "
+                "WHERE telegram_id=? AND status='pending'",
+                (decision, admin_id, tg_id),
+            )
+            return cur.rowcount == 1
+
 
     def set_user_blocked(self, tg_id: int, blocked: bool):
         with self._get_conn() as conn:

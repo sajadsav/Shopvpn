@@ -1941,6 +1941,7 @@ ADMIN_PANEL_ITEMS = [
     ("adm_xs_free_test", "🧪 تنظیمات کانفیگ تست رایگان", "adm_xs_g:free_test"),
     ("adm_xs_slash_menu", "⌨️ منوی دستورهای «/»", "adm_xs_g:bot_slash_menu"),
     ("adm_xs_ai_buy_guide", "🛒 دستیار هوشمند خرید", "adm_xs_g:ai_buy_guide"),
+    ("adm_xs_registration_approval", "📝 تأیید ثبت‌نام کاربران", "adm_xs_g:registration_approval"),
     ("adm_set_plisio", "🪙 تنظیم درگاه کریپتو (Plisio)", "adm_set_plisio"),
     ("adm_set_abangateway", "💳 تنظیم درگاه آبان گیت وی", "adm_set_abangateway"),
     ("adm_set_blupal", "💳 تنظیم درگاه بلوپال", "adm_set_blupal"),
@@ -2058,7 +2059,7 @@ ADMIN_HUBS = [
     ]),
     ("comms", "📣 ارتباط با کاربران", [
         ("پیام و کانال", ["adm_broadcast", "adm_temp_message", "adm_deeplink_tools"]),
-        ("ورود کاربر جدید", ["adm_forcejoin_menu", "adm_terms_menu", "adm_edit_welcome", "adm_tutorial_devices"]),
+        ("ورود کاربر جدید", ["adm_forcejoin_menu", "adm_xs_registration_approval", "adm_terms_menu", "adm_edit_welcome", "adm_tutorial_devices"]),
     ]),
     ("support", "🎧 پشتیبانی و هوش مصنوعی", [
         ("کارهای امروز", ["adm_tickets_menu"]),
@@ -2106,6 +2107,7 @@ ADMIN_XS_GROUP_ITEMS = {
     "free_test": "adm_xs_free_test",
     "bot_slash_menu": "adm_xs_slash_menu",
     "ai_buy_guide": "adm_xs_ai_buy_guide",
+    "registration_approval": "adm_xs_registration_approval",
 }
 
 # دو آیتم زیر واقعی نیستند (منوی رنگ‌بندی هستند نه اکشن مستقیم) اما برای اینکه
