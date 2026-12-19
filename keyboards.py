@@ -1942,6 +1942,7 @@ ADMIN_PANEL_ITEMS = [
     ("adm_xs_slash_menu", "⌨️ منوی دستورهای «/»", "adm_xs_g:bot_slash_menu"),
     ("adm_xs_ai_buy_guide", "🛒 دستیار هوشمند خرید", "adm_xs_g:ai_buy_guide"),
     ("adm_xs_registration_approval", "📝 تأیید ثبت‌نام کاربران", "adm_xs_g:registration_approval"),
+    ("adm_xs_payg_toggle", "💳 فروش سرویس مصرفی (PayG)", "adm_xs_g:payg_toggle"),
     ("adm_set_plisio", "🪙 تنظیم درگاه کریپتو (Plisio)", "adm_set_plisio"),
     ("adm_set_abangateway", "💳 تنظیم درگاه آبان گیت وی", "adm_set_abangateway"),
     ("adm_set_blupal", "💳 تنظیم درگاه بلوپال", "adm_set_blupal"),
@@ -2010,7 +2011,7 @@ ADMIN_HUBS = [
         ("کارهای امروز", ["adm_pending_orders", "adm_order_surveys"]),
         ("کاتالوگ", [
             "adm_categories", "adm_products", "adm_add_configs", "adm_random_cfg",
-            "adm_test_menu", "adm_xs_free_test", "adm_custom_config_settings", "adm_renewal_pricing",
+            "adm_test_menu", "adm_xs_free_test", "adm_xs_payg_toggle", "adm_custom_config_settings", "adm_renewal_pricing",
         ]),
         ("قیمت و تخفیف", ["adm_discounts_menu"]),
         ("موجودی و تحویل", ["adm_stock_alert_settings", "adm_delivery_settings"]),
@@ -2108,6 +2109,7 @@ ADMIN_XS_GROUP_ITEMS = {
     "bot_slash_menu": "adm_xs_slash_menu",
     "ai_buy_guide": "adm_xs_ai_buy_guide",
     "registration_approval": "adm_xs_registration_approval",
+    "payg_toggle": "adm_xs_payg_toggle",
 }
 
 # دو آیتم زیر واقعی نیستند (منوی رنگ‌بندی هستند نه اکشن مستقیم) اما برای اینکه
@@ -2169,6 +2171,8 @@ def _is_item_visible(db, key: str, is_main_bot: bool) -> bool:
     if key.startswith(("adm_set_xgw_", "adm_xgw_pay_")) and not full:
         return False
     if key == "adm_cfg_search":
+        return full
+    if key == "adm_xs_payg_toggle":
         return full
     if key == "adm_update":
         # آپدیت پروژه فقط از بات اصلی (یک نصب = یک پروژه)، نه بات‌های نمایندگی

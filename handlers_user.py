@@ -1646,7 +1646,7 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
             return
         await message.answer(
             db.get_text("handlers_user.category.choose_option", "یک گزینه را انتخاب کنید:"),
-            reply_markup=kb.categories_kb(db, categories, full_access_bot, show_payg=full_access_bot),
+            reply_markup=kb.categories_kb(db, categories, full_access_bot, show_payg=payg_on),
         )
 
     @router.callback_query(F.data == "gift_open_store")
@@ -1704,10 +1704,11 @@ def create_user_router(db, is_main_bot: bool = True, bot_manager=None) -> Router
     async def cb_back_categories(call: CallbackQuery, state: FSMContext):
         await _clear_category_media(call.bot, call.message.chat.id, state)
         categories = (await asyncio.to_thread(db.get_child_categories, None, True))
+        payg_on = full_access_bot and (await asyncio.to_thread(db.get_setting, "payg_enabled", "1")) == "1"
         await _safe_edit(
             call.message,
             db.get_text("handlers_user.category.choose_category", "یک دسته‌بندی را انتخاب کنید:"),
-            reply_markup=kb.categories_kb(db, categories, full_access_bot, show_payg=full_access_bot),
+            reply_markup=kb.categories_kb(db, categories, full_access_bot, show_payg=payg_on),
         )
         await call.answer()
 

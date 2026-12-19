@@ -42,12 +42,15 @@ def _short(text, n=_BTN_LIMIT):
     return text if len(text) <= n else text[: n - 1] + "…"
 
 
-def _groups():
-    return xs.groups_for(SURFACE)
+def _groups(full_access_bot=True):
+    groups = xs.groups_for(SURFACE)
+    if not full_access_bot:
+        groups = [g for g in groups if not g.get("full_access_only")]
+    return groups
 
 
-def _group(gid):
-    for g in _groups():
+def _group(gid, full_access_bot=True):
+    for g in _groups(full_access_bot):
         if g["id"] == gid:
             return g
     return None
@@ -95,7 +98,11 @@ def _bounds(field):
     return ""
 
 
-def register(router: Router, db, senior_admin_only, deny_mid, replace_admin_view, is_main_bot: bool = True):
+def register(router: Router, db, senior_admin_only, deny_mid, replace_admin_view, is_main_bot: bool = True,
+             full_access_bot: bool = None):
+    if full_access_bot is None:
+        full_access_bot = bool(is_main_bot)
+
 
     def _group_view(group, note=""):
         lines = [note, ""] if note else []
@@ -135,7 +142,7 @@ def register(router: Router, db, senior_admin_only, deny_mid, replace_admin_view
     async def cb_xs_group(call: CallbackQuery, state: FSMContext):
         if not senior_admin_only(call.from_user.id):
             return await deny_mid(call)
-        group = _group(call.data.split(":", 1)[1])
+        group = _group(call.data.split(":", 1)[1], full_access_bot)
         if not group:
             return await call.answer()
         await state.clear()
@@ -148,7 +155,7 @@ def register(router: Router, db, senior_admin_only, deny_mid, replace_admin_view
         if not senior_admin_only(call.from_user.id):
             return await deny_mid(call)
         _, gid, idx = call.data.split(":", 2)
-        group = _group(gid)
+        group = _group(gid, full_access_bot)
         field = _field(group, idx) if group else None
         if not field or field["type"] != "bool":
             return await call.answer()
@@ -166,7 +173,7 @@ def register(router: Router, db, senior_admin_only, deny_mid, replace_admin_view
         if not senior_admin_only(call.from_user.id):
             return await deny_mid(call)
         _, gid, idx = call.data.split(":", 2)
-        group = _group(gid)
+        group = _group(gid, full_access_bot)
         field = _field(group, idx) if group else None
         if not field or field["type"] == "bool":
             return await call.answer()
@@ -201,7 +208,7 @@ def register(router: Router, db, senior_admin_only, deny_mid, replace_admin_view
         if not senior_admin_only(call.from_user.id):
             return await deny_mid(call)
         _, gid, idx, oi = call.data.split(":", 3)
-        group = _group(gid)
+        group = _group(gid, full_access_bot)
         field = _field(group, idx) if group else None
         if not field or field["type"] != "select":
             return await call.answer()
@@ -221,7 +228,7 @@ def register(router: Router, db, senior_admin_only, deny_mid, replace_admin_view
         if not senior_admin_only(call.from_user.id):
             return await deny_mid(call)
         _, gid, idx = call.data.split(":", 2)
-        group = _group(gid)
+        group = _group(gid, full_access_bot)
         field = _field(group, idx) if group else None
         if not field:
             return await call.answer()
@@ -240,7 +247,7 @@ def register(router: Router, db, senior_admin_only, deny_mid, replace_admin_view
             await state.clear()
             return
         data = await state.get_data()
-        group = _group(data.get("xs_gid"))
+        group = _group(data.get("xs_gid"), full_access_bot)
         field = _field(group, data.get("xs_idx")) if group else None
         if not field:
             await state.clear()

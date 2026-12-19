@@ -18820,7 +18820,10 @@ def create_admin_router(db, is_main_bot: bool = True, bot_manager=None) -> Route
         deny_support, deny_mid, safe_edit, replace_admin_view,
     )
 
-    admin_extra_settings.register(router, db, senior_admin_only, deny_mid, replace_admin_view, is_main_bot)
+    admin_extra_settings.register(
+        router, db, senior_admin_only, deny_mid, replace_admin_view, is_main_bot,
+        full_access_bot=full_access_bot,
+    )
     admin_campaign.register(router, db, senior_admin_only, deny_mid)
     admin_dedicated_sub.register(router, db, senior_admin_only, deny_mid, replace_admin_view)
     admin_links.register(router, db, senior_admin_only, deny_mid, replace_admin_view)
