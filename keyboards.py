@@ -3128,8 +3128,8 @@ def admin_lang_scope_kb() -> InlineKeyboardMarkup:
     ])
 
 
-def user_full_stats_kb(tg_id: int, is_blocked: bool = False) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(inline_keyboard=[
+def user_full_stats_kb(tg_id: int, is_blocked: bool = False, registration_status: str = "") -> InlineKeyboardMarkup:
+    rows = [
         [InlineKeyboardButton(text=tr("📦 لیست کامل کانفیگ‌های این کاربر"), callback_data=f"adm_user_configs:{tg_id}")],
         [InlineKeyboardButton(text=tr("🛠 مدیریت تک‌تک کانفیگ‌ها"), callback_data=f"adm_user_cfglist:{tg_id}")],
         [InlineKeyboardButton(text=tr("👥 زیرمجموعه‌های این کاربر"), callback_data=f"adm_user_refs:{tg_id}")],
@@ -3143,6 +3143,23 @@ def user_full_stats_kb(tg_id: int, is_blocked: bool = False) -> InlineKeyboardMa
             callback_data=f"adm_user_toggleblock:{tg_id}",
         )],
         [InlineKeyboardButton(text=tr("⬅️ بازگشت"), callback_data="adm_cat:management")],
+    ]
+    if registration_status in ("pending", "approved", "rejected"):
+        rows.insert(-1, [InlineKeyboardButton(
+            text=tr("📝 تغییر نتیجه‌ی ثبت‌نام"), callback_data=f"adm_user_regstatus:{tg_id}"
+        )])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def user_registration_status_kb(tg_id: int, status: str) -> InlineKeyboardMarkup:
+    actions = []
+    if status != "approved":
+        actions.append(InlineKeyboardButton(text=tr("✅ تأیید ثبت‌نام"), callback_data=f"adm_user_regstatus_go:{tg_id}:approved"))
+    if status != "rejected":
+        actions.append(InlineKeyboardButton(text=tr("❌ رد ثبت‌نام"), callback_data=f"adm_user_regstatus_go:{tg_id}:rejected"))
+    return InlineKeyboardMarkup(inline_keyboard=[
+        actions,
+        [InlineKeyboardButton(text=tr("⬅️ بازگشت به پروفایل"), callback_data=f"adm_user_view:{tg_id}")],
     ])
 
 

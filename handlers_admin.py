@@ -16032,7 +16032,12 @@ def create_admin_router(db, is_main_bot: bool = True, bot_manager=None) -> Route
         stats = await asyncio.to_thread(db.get_user_full_stats, user["telegram_id"])
         await state.clear()
         is_blocked = (user["is_blocked"] if "is_blocked" in user.keys() else 0) == 1
-        await message.answer(_fmt_user_full_stats_report(stats), reply_markup=kb.user_full_stats_kb(user["telegram_id"], is_blocked))
+        reg_status = await asyncio.to_thread(db.registration_request_status, user["telegram_id"])
+        report = _fmt_user_full_stats_report(stats)
+        reg_labels = {"pending": "⏳ در انتظار بررسی", "approved": "✅ تأییدشده", "rejected": "❌ ردشده"}
+        if reg_status in reg_labels:
+            report += f"\n📝 ثبت‌نام: {reg_labels[reg_status]}"
+        await message.answer(report, reply_markup=kb.user_full_stats_kb(user["telegram_id"], is_blocked, reg_status or ""))
 
     def _fmt_user_configs_report(tg_id: int, custom_configs: list, bank_configs: list) -> str:
         if not custom_configs and not bank_configs:
@@ -16255,10 +16260,14 @@ def create_admin_router(db, is_main_bot: bool = True, bot_manager=None) -> Route
             return
         stats = await asyncio.to_thread(db.get_user_full_stats, tg_id)
         is_blocked = (user["is_blocked"] if "is_blocked" in user.keys() else 0) == 1
+        registration_status = await asyncio.to_thread(db.registration_request_status, tg_id)
         text = _fmt_user_full_stats_report(stats)
+        reg_labels = {"pending": "⏳ در انتظار بررسی", "approved": "✅ تأییدشده", "rejected": "❌ ردشده"}
+        if registration_status in reg_labels:
+            text += f"\n📝 ثبت‌نام: {reg_labels[registration_status]}"
         if note:
             text = note + "\n\n" + text
-        await message.answer(text, reply_markup=kb.user_full_stats_kb(tg_id, is_blocked))
+        await message.answer(text, reply_markup=kb.user_full_stats_kb(tg_id, is_blocked, registration_status or ""))
 
     @router.callback_query(F.data.startswith("adm_user_view:"))
     async def cb_admin_user_view(call: CallbackQuery, state: FSMContext):
@@ -16271,6 +16280,50 @@ def create_admin_router(db, is_main_bot: bool = True, bot_manager=None) -> Route
         await state.clear()
         await _show_user_menu(call.message, tg_id)
         await call.answer()
+
+    @router.callback_query(F.data.startswith("adm_user_regstatus:"))
+    async def cb_admin_user_regstatus(call: CallbackQuery):
+        if not senior_admin_only(call.from_user.id):
+            return await deny_mid(call)
+        tg_id = callback_id(call.data, "adm_user_regstatus")
+        if tg_id is None:
+            return await call.answer(tr("کاربر یافت نشد."), show_alert=True)
+        status = await asyncio.to_thread(db.registration_request_status, tg_id)
+        if status not in ("pending", "approved", "rejected"):
+            return await call.answer(tr("برای این کاربر درخواست ثبت‌نامی ثبت نشده است."), show_alert=True)
+        labels = {"pending": "در انتظار بررسی", "approved": "تأییدشده", "rejected": "ردشده"}
+        await call.message.answer(
+            f"📝 وضعیت ثبت‌نام کاربر {tg_id}: {labels[status]}\nنتیجه‌ی جدید را انتخاب کن:",
+            reply_markup=kb.user_registration_status_kb(tg_id, status),
+        )
+        await call.answer()
+
+    @router.callback_query(F.data.startswith("adm_user_regstatus_go:"))
+    async def cb_admin_user_regstatus_go(call: CallbackQuery, bot: Bot):
+        if not senior_admin_only(call.from_user.id):
+            return await deny_mid(call)
+        try:
+            _, tg_id_raw, decision = call.data.split(":", 2)
+            tg_id = int(tg_id_raw)
+        except (ValueError, TypeError):
+            return await call.answer(tr("درخواست نامعتبر است."), show_alert=True)
+        if decision not in ("approved", "rejected"):
+            return await call.answer(tr("درخواست نامعتبر است."), show_alert=True)
+        changed = await asyncio.to_thread(db.set_registration_request_status, tg_id, decision, call.from_user.id)
+        if not changed:
+            return await call.answer(tr("کاربر یافت نشد یا وضعیت تغییر نکرد."), show_alert=True)
+        label = "تأیید شد" if decision == "approved" else "رد شد"
+        await asyncio.to_thread(
+            db.log_admin_action, call.from_user.id, "registration_status_changed",
+            f"وضعیت ثبت‌نام کاربر {tg_id} تغییر کرد: {label}", "user", tg_id,
+        )
+        from registration_approval import user_status_text
+        try:
+            await bot.send_message(tg_id, user_status_text(decision))
+        except Exception:
+            pass
+        await call.answer(f"✅ ثبت‌نام کاربر {label}.", show_alert=True)
+        await _show_user_menu(call.message, tg_id, note=f"✅ نتیجه‌ی ثبت‌نام کاربر {label}.")
 
     # ---- فاکتور سرویس‌ها (تکی یا تجمیعی) ----
 
@@ -17821,8 +17874,12 @@ def create_admin_router(db, is_main_bot: bool = True, bot_manager=None) -> Route
         stats = await asyncio.to_thread(db.get_user_full_stats, tg_id)
         is_blocked = (user["is_blocked"] if "is_blocked" in user.keys() else 0) == 1
         text = _fmt_user_full_stats_report(stats)
+        reg_status = await asyncio.to_thread(db.registration_request_status, tg_id)
+        reg_labels = {"pending": "⏳ در انتظار بررسی", "approved": "✅ تأییدشده", "rejected": "❌ ردشده"}
+        if reg_status in reg_labels:
+            text += f"\n📝 ثبت‌نام: {reg_labels[reg_status]}"
         in_group = report_router.is_report_group_message(db, call.message)
-        markup = kb.user_group_stats_kb(tg_id, is_blocked) if in_group else kb.user_full_stats_kb(tg_id, is_blocked)
+        markup = kb.user_group_stats_kb(tg_id, is_blocked) if in_group else kb.user_full_stats_kb(tg_id, is_blocked, reg_status or "")
         try:
             await call.message.reply(text, reply_markup=markup)
         except TelegramBadRequest:

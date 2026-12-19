@@ -153,6 +153,23 @@ class UsersMixin:
             )
             return cur.rowcount == 1
 
+    def set_registration_request_status(self, tg_id: int, decision: str, admin_id: int) -> bool:
+        """ادمین ارشد می‌تواند وضعیت درخواست ثبت‌نام را در هر جهتی تغییر دهد."""
+        if decision not in ("approved", "rejected"):
+            return False
+        with self._get_conn() as conn:
+            user = conn.execute("SELECT 1 FROM users WHERE telegram_id=?", (tg_id,)).fetchone()
+            if not user:
+                return False
+            conn.execute(
+                "INSERT INTO registration_requests(telegram_id,status,decided_at,decided_by) "
+                "VALUES(?,?,CURRENT_TIMESTAMP,?) "
+                "ON CONFLICT(telegram_id) DO UPDATE SET status=excluded.status, "
+                "decided_at=CURRENT_TIMESTAMP, decided_by=excluded.decided_by",
+                (tg_id, decision, admin_id),
+            )
+            return True
+
 
     def set_user_blocked(self, tg_id: int, blocked: bool):
         with self._get_conn() as conn:
